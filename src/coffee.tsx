@@ -3,6 +3,7 @@ import { useState, useRef, useEffect, useCallback, type ReactNode } from "react"
 import { createPortal } from 'react-dom'
 import { Coffee as Cup, ClipboardCheck, Settings, MapPin, X, Plus, Search, UserRound, ShoppingBag, Check, LockKeyhole, ClipboardList, CircleAlert, LoaderCircle, QrCode, Download, ReceiptText } from 'lucide-react'
 import { groups, getMenu, type Drink, type Page, type State, type Choice, type Temp, type Order, initial, won, total, count, picture, nameOf, options, getPrice, normalize, isCurrent } from './menu'
+import { ReviewLogin, reviewAccess } from './review-login'
 import { Admin, Review } from './staff'
 import {server,home,qrImage,request} from './client'
 
@@ -185,27 +186,39 @@ export default function Coffee({page}:{page:Page}){
   try{
    const res=await request(page,'?page='+page+'&round='+view)
    const s=await res.json() as State & {error:string}
-   if(n!==version.current)return
+   if(n!==version.current)return false
    if(page!=='order'&&(res.status===401||res.status===403)){
-    setData(initial);setAuth(res.status);R(true);E('');return
+    setData(initial);setAuth(res.status);R(true);E('');return false
    }
-   if(!res.ok){E(s.error);return}
+   if(!res.ok){E(s.error);return false}
    setAuth(0)
-   setData(s);R(true);E('')
-  }catch{if(n===version.current)E('주문 정보를 불러오지 못했습니다.')}
+   setData(s);R(true);E('');return true
+  }catch{if(n===version.current)E('주문 정보를 불러오지 못했습니다.');return false}
  },[view,page])
  useEffect(()=>{refresh();const f=()=>{if(!document.hidden)refresh()};const t=setInterval(f,15000);window.addEventListener('focus',f);return()=>{clearInterval(t);window.removeEventListener('focus',f);version.current++}},[refresh])
  const send:Action=async(payload,m)=>{
   if(busy)return false
   B(true)
   try{
-   const res=await request(page,'',{...payload,round:data.round})
+   const res=await request(page,'?page='+page,{...payload,round:data.round})
    const r=await res.json() as {error:string}
    if(!res.ok){notify(r.error);await refresh();return false}
    if(m)notify(m)
    await refresh()
    return true
   }catch{notify('처리 결과를 확인할 수 없습니다. 제출 내역을 확인해 주세요.');return false}
+  finally{B(false)}
+ }
+ async function logout(){
+  if(busy)return
+  B(true)
+  try{
+   const issue=await reviewAccess('logout')
+   if(issue){notify(issue);return}
+   version.current++
+   setView(0);setData(initial);setAuth(401);E('')
+   notify('로그아웃했습니다.')
+  }catch{notify('로그아웃에 실패했습니다. 다시 시도해 주세요.')}
   finally{B(false)}
  }
  const allowed=data.role==='admin'||(page==='review'&&data.role==='reviewer')
@@ -215,12 +228,13 @@ export default function Coffee({page}:{page:Page}){
   <main className="wrap">
    {error&&<div className="bannerError" role="alert"><CircleAlert size={18}/>{error}<button onClick={refresh}>다시 시도</button>{server&&<a href={server+"/"}>주문 페이지 열기</a>}</div>}
    {page==='order'?<Ordering {...props} ready={ready} notify={notify}/>:!ready?<div className="noResults">{!error&&<LoaderCircle className="spin" size={25}/>}</div>:
-    auth===401?<div className="noResults denied"><LockKeyhole size={36}/><h2>{page==='admin'?'관리자':'주문 확인자'} 로그인</h2>
+    page==='review'&&!allowed?<ReviewLogin refresh={refresh}/>:
+    auth===401?<div className="noResults denied"><LockKeyhole size={36}/><h2>관리자 로그인</h2>
      <p>권한이 있는 계정으로 로그인해 주세요.</p>
      <a className="primary" href={'/signin-with-chatgpt?return_to='+encodeURIComponent('/'+page)} target="_top">ChatGPT로 로그인</a></div>:
-    !allowed?<div className="noResults denied"><LockKeyhole size={36}/><h2>{page==='admin'?'관리자':'주문 확인자'} 전용 페이지입니다</h2>
-     <p>{page==='admin'?'사이트 소유자 계정으로 이용해 주세요.':'관리자에게 로그인 이메일을 알려 확인자 권한을 요청해 주세요.'}</p><a href="/" className="primary">주문하기</a></div>:
-    page==='review'?<Review {...props} selectRound={setView}/>:<Admin {...props}/>}
+    !allowed?<div className="noResults denied"><LockKeyhole size={36}/><h2>관리자 전용 페이지입니다</h2>
+     <p>사이트 소유자 계정으로 이용해 주세요.</p><a href="/" className="primary">주문하기</a></div>:
+    page==='review'?<Review {...props} selectRound={setView} logout={logout}/>:<Admin {...props}/>}
   </main>
   <footer className="wrap">폴 바셋 하나금융그룹HQ점 · 단체 주문 조사<span>실제 매장 주문과 결제는 담당자가 별도로 진행합니다.</span></footer>
   {message&&<Notification message={message}/>}

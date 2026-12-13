@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {Check, Download, RefreshCw, ChevronDown, Pencil, X, Plus, ClipboardList, Users, Settings2, Coffee, ReceiptText} from 'lucide-react'
+import {Check, Download, RefreshCw, ChevronDown, Pencil, LogOut, ClipboardList, Users, Settings2, Coffee, ReceiptText} from 'lucide-react'
 import {type Drink, type Choice, type Order, count, total, getMenu, picture, groups, nameOf, keyOf, options, won, normalize} from './menu'
 import {Find, Status, Modal, type StaffProps} from './coffee'
 function time(t:number){return new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(t))}
@@ -16,7 +16,7 @@ function Stats({orders}:{orders:Order[]}){
   <div><ReceiptText/><span>예상 금액</span><b>{won(total(items))}</b></div><div><ClipboardList/><span>확인 대기</span><b>{orders.filter(o=>!o.confirmed).length}건</b></div>
  </div>
 }
-export function Review({data,send,busy,refresh,selectRound}:StaffProps&{selectRound:(n:number)=>void}){
+export function Review({data,send,busy,refresh,selectRound,logout}:StaffProps&{logout:()=>void,selectRound:(n:number)=>void}){
  const [query,Q]=useState(''),[byDrink,G]=useState(false),[pending,P]=useState(false),[loading,L]=useState(false)
  const list=data.orders.filter(o=>(!pending||!o.confirmed)&&normalize([o.name,...o.items.map(i=>nameOf(i)+' '+options(i))].join(' ')).includes(normalize(query)))
  const summary=new Map<string,Choice>()
@@ -27,7 +27,8 @@ export function Review({data,send,busy,refresh,selectRound}:StaffProps&{selectRo
    <div className="select"><select aria-label="조사 회차" value={active?0:data.view} onChange={e=>selectRound(+e.target.value)}>
     <option value={0}>{data.round}차 조사</option>{Array.from({length:data.round-1},(_,j)=><option key={j} value={data.round-j-1}>{data.round-j-1}차 조사</option>)}</select><ChevronDown size={16}/></div>
    <button className="outline" onClick={async()=>{L(true);await refresh();setTimeout(()=>L(false),420)}} aria-label="새로고침"><RefreshCw size={18} className={loading?'spin':''}/></button>
-   <button className="dark" onClick={()=>download(list,data.view)} disabled={!list.length}><Download size={17}/>CSV 저장</button></div></div>
+   <button className="dark" onClick={()=>download(list,data.view)} disabled={!list.length}><Download size={17}/>CSV 저장</button>
+   <button className="outline logout" aria-label="로그아웃" onClick={logout} disabled={busy}><LogOut size={17}/><span>로그아웃</span></button></div></div>
   <Stats orders={data.orders}/>
   <div className="panel">
    <div className="toolbar"><div className="tabs"><button aria-pressed={!byDrink} onClick={()=>G(false)}>주문자별</button><button aria-pressed={byDrink} onClick={()=>G(true)}>메뉴별 집계</button></div>
@@ -46,8 +47,7 @@ export function Review({data,send,busy,refresh,selectRound}:StaffProps&{selectRo
  </section>
 }
 export function Admin({data,busy,send}:StaffProps){
- const [query,Q]=useState(''),[email,E]=useState(''),[edit,V]=useState<Drink|null>(null),[confirm,C]=useState<'new'|'close'|null>(null)
- const reviewers=data.reviewers||[]
+ const [query,Q]=useState(''),[edit,V]=useState<Drink|null>(null),[confirm,C]=useState<'new'|'close'|null>(null)
  const menu=getMenu(data.changes)
  const shown=menu.filter(d=>normalize(d.name+groups[d.group]).includes(normalize(query)))
  function save(d:Drink){return send({action:'menu',id:d.id,on:d.on,price:d.price,large:d.large},'메뉴 설정을 저장했습니다.')}
@@ -60,10 +60,8 @@ export function Admin({data,busy,send}:StaffProps){
     {data.open?<button className="dark wide" onClick={()=>C('close')}>주문 마감하기</button>:
       <><button className="outline wide" disabled={busy} onClick={()=>send({action:'open',value:true},'주문 접수를 다시 열었습니다.')}>접수 다시 열기</button>
       <button className="primary wide" onClick={()=>C('new')}>새 조사 시작</button></>}</div>
-    <div className="panel"><h2><Users size={21}/>주문 확인자</h2><p>확인자의 ChatGPT 로그인 이메일을 등록하면 해당 계정으로 전체 주문을 확인할 수 있습니다.</p>
-     <form className="email" onSubmit={async e=>{e.preventDefault();if(await send({action:'reviewers',emails:[...reviewers,email.trim()]},'확인자 권한을 저장했습니다.'))E('')}}>
-      <input type="email" aria-label="확인자 이메일" required value={email} placeholder="이메일 주소" onChange={e=>E(e.target.value)}/><button className="dark" aria-label="확인자 추가" disabled={busy}><Plus size={19}/></button></form>
-     {reviewers.map(r=><div className="emailRow flex" key={r}>{r}<button className="icon" disabled={busy} aria-label="확인자 삭제" onClick={()=>send({action:'reviewers',emails:reviewers.filter(e=>e!==r)},'확인자 권한을 해제했습니다.')}><X size={17}/></button></div>)}
+    <div className="panel"><h2><Users size={21}/>주문 확인자</h2><p>확인자 비밀번호로 로그인하면 주문 내역을 조회하고 확인할 수 있습니다.</p>
+     <a className="outline wide" href="/review">주문 확인 열기</a>
     </div>
     <div className="reference"><b>메뉴 기준</b><p><a href="https://blog.naver.com/vkistv/224497409356" target="_blank" rel="noreferrer">청라HQ점 메뉴판</a>과 <a href="https://blog.naver.com/wowskyung/224490664502" target="_blank" rel="noreferrer">시즌 안내판</a>을 참고했습니다. 시즌 음료는 판매 여부와 가격을 확인해 주세요.</p></div>
    </div>

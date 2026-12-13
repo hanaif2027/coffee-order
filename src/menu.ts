@@ -58,7 +58,7 @@ export type Temp='HOT'|'ICE'
 export type Choice={id:string, temp:Temp, size:'S'|'G'|'O', decaf:boolean, qty:number, price:number}
 export type Order={id:string, name:string, created:number, confirmed:boolean, mine:boolean, items:Choice[]}
 export type Page='order'|'review'|'admin'
-export type State={role:'admin'|'reviewer'|'customer',open:boolean,round:number,view:number,orders:Order[],changes:Changes,reviewers?:string[]}
+export type State={role:'admin'|'reviewer'|'customer',open:boolean,round:number,view:number,orders:Order[],changes:Changes}
 export const initial:State={role:'customer',open:true,round:1,view:1,orders:[],changes:{}}
 export const won=(n:number)=>n.toLocaleString('ko-KR')+'원'
 export const total=(items:Choice[])=>items.reduce((v,i)=>v+i.qty*i.price,0)
