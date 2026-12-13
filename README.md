@@ -1,6 +1,6 @@
 # 하나금융연구소 커피 주문
 
-[주문하기](https://coffee-cheongna-hq.supergrain64.chatgpt.site/) · [주문 QR 저장](./coffee-qr.png)
+[주문하기](https://hanaif2027.github.io/coffee-order/) · [QR 표시](https://hanaif2027.github.io/coffee-order/?qr=1) · [QR 이미지](https://hanaif2027.github.io/coffee-order/coffee-qr.png)
 
 폴 바셋 청라HQ점에서 주문할 음료를 한 잔씩 선택하는 단체 주문 페이지입니다.
 
@@ -12,6 +12,6 @@
 
 정적 웹 앱은 GitHub Pages에서 실행됩니다. 주문 저장과 권한 관리는 별도 서버에서 처리합니다. 이 저장소에는 주문 내역이나 서버의 인증 정보가 없습니다.
 
-`npm ci` 후 `npm run build`를 실행하면 배포용 파일이 생성됩니다. Pages의 배포 경로는 저장소 루트입니다.
+`npm ci` 후 `npm run build`를 실행하면 배포용 파일이 생성됩니다. Pages의 배포 경로는 gh-pages 브랜치의 루트입니다.
 
 [폴 바셋](https://www.baristapaulbassett.co.kr/) 메뉴와 상품 이미지를 참고했습니다. 서체는 하나금융그룹 하나서체입니다.

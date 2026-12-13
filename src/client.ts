@@ -2,7 +2,7 @@
 declare const COFFEE_SERVER:string
 export const server=typeof COFFEE_SERVER==='string'?COFFEE_SERVER:''
 export const home=server?'./':'/'
-export const qrImage=home+'coffee-qr.png'
+export const qrImage=home+'coffee-qr.png?v=github'
 let sessionKey=''
 function browserKey(){
  if(sessionKey)return sessionKey
