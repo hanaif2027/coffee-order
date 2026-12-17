@@ -98,8 +98,6 @@ small{color:var(--sub);font-size:.875rem}
 .outline{border:1px solid #dedbd8}
 .noResults{min-height:300px;gap:14px;color:var(--sub)}
 .noResults h2{color:var(--ink)}
-.denied{min-height:65vh}
-.denied .primary{margin-top:10px}
 .textBtn{font-size:.875rem;color:var(--sub);text-decoration:underline;text-underline-offset:3px}
 .textBtn:hover,.icon:hover{color:var(--red)}
 .icon{color:#817d7b;min-width:20px;min-height:24px}
@@ -145,6 +143,7 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--red)}
 .staff{margin:47px 0;min-height:62vh}
 .staffHeader,.push{gap:14px}
 .staffHeader{margin-bottom:28px}
+.staffHeader>.logout{margin-left:auto}
 .staffHeader .closed{background:var(--soft)}
 .push{margin-left:auto;gap:10px}
 .select{position:relative}

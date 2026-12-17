@@ -46,13 +46,15 @@ export function Review({data,send,busy,refresh,selectRound,logout}:StaffProps&{l
   </div>
  </section>
 }
-export function Admin({data,busy,send}:StaffProps){
+export function Admin({data,busy,send,logout}:StaffProps&{logout:()=>void}){
  const [query,Q]=useState(''),[edit,V]=useState<Drink|null>(null),[confirm,C]=useState<'new'|'close'|null>(null)
  const menu=getMenu(data.changes)
  const shown=menu.filter(d=>normalize(d.name+groups[d.group]).includes(normalize(query)))
  function save(d:Drink){return send({action:'menu',id:d.id,on:d.on,price:d.price,large:d.large},'메뉴 설정을 저장했습니다.')}
  return <section className="staff">
-  <div className="staffHeader"><h1>관리자</h1><Status open={data.open}/></div>
+  <div className="staffHeader"><h1>관리자</h1><Status open={data.open}/>
+   <button className="outline logout" aria-label="로그아웃" onClick={logout} disabled={busy}><LogOut size={17}/><span>로그아웃</span></button>
+  </div>
   <div className="adminLayout">
    <div className="adminSide">
     <div className="panel"><h2><ClipboardList size={21}/>{data.round}차 주문 조사</h2>

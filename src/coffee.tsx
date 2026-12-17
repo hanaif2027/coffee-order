@@ -1,9 +1,9 @@
 'use client'
 import { useState, useRef, useEffect, useCallback, type ReactNode } from "react"
 import { createPortal } from 'react-dom'
-import { Coffee as Cup, ClipboardCheck, Settings, MapPin, X, Plus, Search, UserRound, Check, LockKeyhole, ClipboardList, CircleAlert, LoaderCircle, QrCode, Download } from 'lucide-react'
+import { Coffee as Cup, ClipboardCheck, Settings, MapPin, X, Plus, Search, UserRound, Check, ClipboardList, CircleAlert, LoaderCircle, QrCode, Download } from 'lucide-react'
 import { catalog, cleanName, groups, getMenu, type Drink, type Page, type State, type Choice, type Temp, type Order, initial, won, total, count, picture, nameOf, options, getPrice, normalize, isCurrent } from './menu'
-import { ReviewLogin, reviewAccess } from './review-login'
+import { StaffLogin, staffAccess } from './staff-login'
 import { Admin, Review } from './staff'
 import {server,home,qrImage,request} from './client'
 
@@ -169,7 +169,6 @@ function Notification({message}:{message:string}){
 export default function Coffee({page}:{page:Page}){
  const [data,setData]=useState<State>(initial),[ready,R]=useState(false),[busy,B]=useState(false),[error,E]=useState(''),[message,toast]=useState('')
  const [view,setView]=useState(0)
- const [auth,setAuth]=useState(0)
  const version=useRef(0),timer=useRef<ReturnType<typeof setTimeout>|null>(null)
  function notify(m:string){toast(m);if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>toast(''),2900)}
  const refresh=useCallback(async()=>{
@@ -179,10 +178,9 @@ export default function Coffee({page}:{page:Page}){
    const s=await res.json() as State & {error:string}
    if(n!==version.current)return false
    if(page!=='order'&&(res.status===401||res.status===403)){
-    setData(initial);setAuth(res.status);R(true);E('');return false
+    setData(initial);R(true);E('');return false
    }
    if(!res.ok){E(s.error);return false}
-   setAuth(0)
    setData(s);R(true);E('');return true
   }catch{if(n===version.current)E('주문 정보를 불러오지 못했습니다.');return false}
  },[view,page])
@@ -205,31 +203,26 @@ export default function Coffee({page}:{page:Page}){
   finally{B(false)}
  }
  async function logout(){
-  if(busy)return
+  if(busy||page==='order')return
   B(true)
   try{
-   const issue=await reviewAccess('logout')
+   const issue=await staffAccess(page,'logout')
    if(issue){notify(issue);return}
    version.current++
-   setView(0);setData(initial);setAuth(401);E('')
+   setView(0);setData(initial);E('')
    notify('로그아웃했습니다.')
   }catch{notify('로그아웃에 실패했습니다. 다시 시도해 주세요.')}
   finally{B(false)}
  }
- const allowed=data.role==='admin'||(page==='review'&&data.role==='reviewer')
+ const allowed=page==='admin'?data.role==='admin':data.role==='reviewer'
  const props={data,busy,refresh,send}
  return <>
   <Header page={page}/>
   <main className="wrap">
    {error&&<div className="bannerError" role="alert"><CircleAlert size={18}/>{error}<button onClick={refresh}>다시 시도</button>{server&&<a href={server+"/"}>주문 페이지 열기</a>}</div>}
    {page==='order'?<Ordering {...props} ready={ready} notify={notify}/>:!ready?<div className="noResults">{!error&&<LoaderCircle className="spin" size={25}/>}</div>:
-    page==='review'&&!allowed?<ReviewLogin refresh={refresh}/>:
-    auth===401?<div className="noResults denied"><LockKeyhole size={36}/><h2>관리자 로그인</h2>
-     <p>권한이 있는 계정으로 로그인해 주세요.</p>
-     <a className="primary" href={'/signin-with-chatgpt?return_to='+encodeURIComponent('/'+page)} target="_top">ChatGPT로 로그인</a></div>:
-    !allowed?<div className="noResults denied"><LockKeyhole size={36}/><h2>관리자 전용 페이지입니다</h2>
-     <p>사이트 소유자 계정으로 이용해 주세요.</p><a href="/" className="primary">주문하기</a></div>:
-    page==='review'?<Review {...props} selectRound={setView} logout={logout}/>:<Admin {...props}/>}
+    !allowed?<StaffLogin page={page} refresh={refresh}/>:
+    page==='review'?<Review {...props} selectRound={setView} logout={logout}/>:<Admin {...props} logout={logout}/>}
   </main>
   <footer className="wrap">폴 바셋 하나금융그룹HQ점 · 단체 주문 조사<span>실제 매장 주문과 결제는 담당자가 별도로 진행합니다.</span></footer>
   {message&&<Notification message={message}/>}
