@@ -1,13 +1,13 @@
 'use client'
 import { useState, useRef, useEffect, useCallback, type ReactNode } from "react"
 import { createPortal } from 'react-dom'
-import { Coffee as Cup, ClipboardCheck, Settings, MapPin, X, Plus, Search, UserRound, ShoppingBag, Check, LockKeyhole, ClipboardList, CircleAlert, LoaderCircle, QrCode, Download, ReceiptText } from 'lucide-react'
-import { groups, getMenu, type Drink, type Page, type State, type Choice, type Temp, type Order, initial, won, total, count, picture, nameOf, options, getPrice, normalize, isCurrent } from './menu'
+import { Coffee as Cup, ClipboardCheck, Settings, MapPin, X, Plus, Search, UserRound, Check, LockKeyhole, ClipboardList, CircleAlert, LoaderCircle, QrCode, Download } from 'lucide-react'
+import { catalog, cleanName, groups, getMenu, type Drink, type Page, type State, type Choice, type Temp, type Order, initial, won, total, count, picture, nameOf, options, getPrice, normalize, isCurrent } from './menu'
 import { ReviewLogin, reviewAccess } from './review-login'
 import { Admin, Review } from './staff'
 import {server,home,qrImage,request} from './client'
 
-export type Action=(data:Record<string,unknown>,message?:string)=>Promise<boolean>
+export type Action=(data:Record<string,unknown>,message?:string,onError?:(msg:string)=>void)=>Promise<boolean>
 export type StaffProps={data:State,send:Action,busy:boolean,refresh:()=>void}
 function Header({page}:{page:Page}){
  return <header><div className="wrap top">
@@ -34,131 +34,122 @@ export function Find({value,set,placeholder='메뉴 검색'}:{value:string,set:(
  return <div className="search"><Search size={19}/><input aria-label={placeholder} value={value} placeholder={placeholder} onChange={e=>set(e.target.value)}/>
  {value&&<button className="icon" onClick={()=>set('')} aria-label="검색어 지우기"><X size={17}/></button>}</div>
 }
-function Details({drink:d,add,current}:{drink:Drink,add:(i:Choice)=>void,current:Choice|null}){
- const edit=current?.id===d.id?current:null
- const [temp,T]=useState<Temp>(edit?.temp??(picture(d).endsWith('/'+d.hot+'.webp')?'HOT':'ICE'))
- const [size,S]=useState<Choice['size']>(edit?.size??(d.original?'O':'S'))
- const [decaf,D]=useState(edit?.decaf??false)
+type OrderProps={data:State,send:Action,busy:boolean,ready:boolean,notify:(m:string)=>void}
+function Details({drink:d,send,busy,ready,data}:Omit<OrderProps,'notify'>&{drink:Drink}){
+ const [temp,T]=useState<Temp>(picture(d).endsWith('/'+d.hot+'.webp')?'HOT':'ICE')
+ const [size,S]=useState<Choice['size']>(d.original?'O':'S')
+ const [decaf,D]=useState(false)
+ const [name,setName]=useState('')
+ const [error,setError]=useState('')
+ const nameRef=useRef<HTMLInputElement>(null)
+ const attempt=useRef({key:'',id:''})
  const price=getPrice(d,size,decaf)
+ const choice:Choice={id:d.id,temp,size,decaf,qty:1,price}
+ const current=isCurrent(choice,getMenu(data.changes))
+ const available=ready&&data.open&&!data.orders.length&&current
+ async function submit(){
+  if(!available||busy)return
+  const customer=cleanName(name)
+  if(!customer){
+   setError('주문자 이름을 입력해 주세요.')
+   nameRef.current?.focus()
+   return
+  }
+  const order={name:customer,items:[choice]}
+  const key=JSON.stringify(order)
+  if(key!==attempt.current.key)attempt.current={key,id:crypto.randomUUID()}
+  setError('')
+  await send({action:'place',id:attempt.current.id,...order},undefined,setError)
+ }
  return <div className="details">
-  <div className={'detailPic photo p'+d.id}><img src={picture(d,temp)} alt={d.name}/></div>
-  <h2>{d.name}</h2>
-  <div className="rowOption"><b>온도</b><div>{(['HOT','ICE'] as const).filter(v=>v==='HOT'?d.hot:d.ice).map(v=><button key={v} onClick={()=>T(v)} className={v} aria-pressed={temp===v}>{v}</button>)}</div></div>
+  <div className={'detailPic photo p'+d.id}><img src={picture(d,temp)} alt=""/></div>
+  <div className="flex drinkTitle"><h2>{d.name}</h2><strong>{won(price)}</strong></div>
+  <div className="rowOption"><b>온도</b><div>{(['HOT','ICE'] as const).filter(v=>v==='HOT'?d.hot:d.ice).map(v=><button disabled={busy} key={v} onClick={()=>T(v)} className={v} aria-pressed={temp===v}>{v}</button>)}</div></div>
   <div className="rowOption"><b>사이즈</b><div>
-   <button onClick={()=>S(d.original?'O':'S')} aria-pressed={size!=='G'}>{d.original?'오리지널':'스탠다드'}</button>
-   {!!d.large&&<button onClick={()=>S('G')} aria-pressed={size==='G'}>그랜드 <small>+{won(d.large-d.price)}</small></button>}
+   <button disabled={busy} onClick={()=>S(d.original?'O':'S')} aria-pressed={size!=='G'}>{d.original?'오리지널':'스탠다드'}</button>
+   {!!d.large&&<button disabled={busy} onClick={()=>S('G')} aria-pressed={size==='G'}>그랜드 <small>+{won(d.large-d.price)}</small></button>}
   </div></div>
-  {d.decaf&&<label className="decaf"><input type="checkbox" checked={decaf} onChange={e=>D(e.target.checked)}/>디카페인 변경 <span>+500원</span></label>}
-  <div className="flex subtotal"><b>수량 1잔</b><strong>{won(price)}</strong></div>
-  <button className="primary wide" onClick={()=>add({id:d.id,temp,size,decaf,qty:1,price})}>{edit?'옵션 변경하기':current?'이 음료로 변경하기':'내 주문에 담기'}</button>
+  {d.decaf&&<label className="decaf"><input type="checkbox" disabled={busy} checked={decaf} onChange={e=>D(e.target.checked)}/>디카페인 변경 <span>+500원</span></label>}
+  <form noValidate onSubmit={e=>{e.preventDefault();submit()}}>
+   <label className="name">
+    <span className="flex">주문자 이름<small>1인 1잔</small></span>
+    <span className={'nameInput'+(error?' invalid':'')}><UserRound size={20}/><input ref={nameRef} type="text" name="name" aria-label="주문자 이름" required placeholder="이름을 입력해 주세요" value={name} onChange={e=>{setName(e.target.value);setError('')}} disabled={busy} maxLength={24} autoComplete="name" enterKeyHint="done" aria-invalid={!!error} aria-describedby={error?'orderError':undefined}/></span>
+   </label>
+   {(!current||error)&&<div id="orderError" className="error" role="alert">{!current?'메뉴가 변경되었습니다. 창을 닫고 음료를 다시 선택해 주세요.':error}</div>}
+   <button type="submit" className="primary wide" disabled={!available||busy}>{busy?'접수 중…':!data.open?'주문 마감':'주문 완료하기'}</button>
+  </form>
  </div>
-}
-function EmptyCup(){
- return <svg viewBox="0 0 120 100" width="103" height="88" fill="none" aria-hidden="true">
-  <ellipse cx="60" cy="89" rx="43" ry="4" fill="#efedea"/>
-  <g stroke="#bfb5a9" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-  <path d="M54 16C48 11 58 8 54 3M65 18C59 13 69 10 65 6" stroke="#d2c7bb"/>
-  <path d="M36 32l6 51q1 5 18 5t18-5l6-51" fill="white"/>
-  <path d="M36 26l3-5h42l3 5m-51 1h54v7H33z" fill="#eee7de"/>
-  <path d="M36 44q24 3 48 0l-3 24q-21 3-42 0z" fill="#f6f0e8"/>
-  <path d="M51 53l5 3 4-5 4 5 5-3-2 8H53z" fill="#cb2848" stroke="none"/>
-  <g transform="rotate(-28 28 83)"><ellipse cx="28" cy="83" rx="8" ry="5" fill="#e4d6c5"/><path d="M21 83c5 3 9-3 14 0"/></g>
-  <path d="M91 72c4-10 15 0 8 7s-11 1-8-7zm2 8c1-5 5-5 5-10" fill="#eee4d7"/>
-  <path d="M24 44h-7m10-8-5-5m73 15 6-3m-4 12h7" stroke="#dbcdbd"/>
-  </g></svg>
 }
 function MyOrder({order:o,open,cancel}:{order:Order,open:boolean,cancel:()=>void}){
  return <article className="mine">
   <div className="flex"><b>{o.name} 님</b><span className={'tag '+(o.confirmed?'ok':'')}>{o.confirmed?'확인 완료':'확인 대기'}</span></div>
-  {o.items.map((i,index)=><div key={index}><div>{nameOf(i)} · {i.qty}잔</div><small>{options(i)}</small></div>)}
+  {o.items.map((i,index)=>{
+   const drink=catalog.find(d=>d.id===i.id)
+   return <div key={index} className="orderedDrink">
+    {drink&&<div className="photo"><img src={picture(drink,i.temp)} alt=""/></div>}
+    <div><b>{nameOf(i)} · {i.qty}잔</b><small>{options(i)}</small></div>
+   </div>
+  })}
   <div className="flex"><strong>{won(total(o.items))}</strong>{open&&!o.confirmed&&<button className="textBtn" onClick={cancel}>주문 취소</button>}</div>
  </article>
 }
 
-function Ordering({data,send,busy,ready,notify}:{data:State,send:Action,busy:boolean,ready:boolean,notify:(m:string)=>void}){
+function Ordering({data,send,busy,ready,notify}:OrderProps){
  const menu=getMenu(data.changes)
- const [category,C]=useState(0), [query,F]=useState(''),[name,N]=useState(''),[choice,setChoice]=useState<Choice|null>(null)
- const [selection,V]=useState<Drink|null>(null),[success,U]=useState<Order|null>(null),[cancel,A]=useState<Order|null>(null)
+ const [category,C]=useState(0), [query,F]=useState('')
+ const [selection,select]=useState<Drink|null>(null),[cancel,A]=useState<Order|null>(null)
  const [showQR,setQR]=useState(false)
+ const round=useRef(0)
+ const ordered=data.orders.length>0
  useEffect(()=>{if(new URLSearchParams(window.location.search).get('qr')==='1')setQR(true)},[])
- const [drawer,W]=useState(false),[missing,M]=useState(false)
- const nameRef=useRef<HTMLInputElement>(null),id=useRef(''),round=useRef(0)
- const shown=menu.filter(d=>d.on&&(!category||category===d.group)&&normalize(d.name).includes(normalize(query)))
- const selected=menu.find(d=>d.id===choice?.id)
- const qty=choice?1:0
- useEffect(()=>{if(ready&&round.current&&round.current!==data.round){setChoice(null);V(null);U(null);id.current='';notify('새 주문 조사가 시작되었습니다.')}if(ready)round.current=data.round},[ready,data.round])
- function replace(next:Choice|null){
-  id.current=''
-  setChoice(next)
- }
- function add(item:Choice){
-  replace(item)
-  V(null)
-  notify(choice?'선택한 음료를 변경했습니다.':nameOf(item)+' 1잔을 담았습니다.')
- }
- function start(d:Drink){
-  if(!data.open)return notify('주문 접수가 마감되었습니다.')
-  V(d)
- }
- async function submit(){
-  if(!data.open||busy)return
-  if(!name.trim()){M(true);nameRef.current?.focus();return}
-  if(!choice){W(false);notify('메뉴에서 음료를 먼저 담아 주세요.');return}
-  if(!isCurrent(choice,menu))return notify('판매가 변경된 메뉴를 삭제한 뒤 다시 담아 주세요.')
-  if(!id.current)id.current=crypto.randomUUID()
-  const order={id:id.current,name:name.trim(),items:[choice]}
-  if(await send({action:'place',...order})){
-   U({...order,created:Date.now(),mine:true,confirmed:false});replace(null);W(false)
+ useEffect(()=>{
+  if(ready&&round.current&&round.current!==data.round){
+   select(null);A(null);F('');C(0);notify('새 주문 조사가 시작되었습니다.')
   }
- }
- const basket=<>
-   <div className="flex cartTitle"><h2><ShoppingBag size={23}/>내 주문</h2></div>
-   <label className="name">주문자 이름 <em>*</em><span className={'nameInput'+(missing?' invalid':'')}><UserRound size={20}/><input ref={nameRef} type="text" placeholder="이름을 입력해 주세요" value={name} onChange={e=>{N(e.target.value);M(false);id.current=''}} maxLength={24} autoComplete="name" aria-invalid={missing}/></span></label>
-   {missing&&<div className="error">주문자 이름을 입력해 주세요.</div>}
-   {!choice||!selected?<div className="empty"><EmptyCup/><p>담은 음료가 없어요</p><span>음료는 한 번에 한 잔만 주문할 수 있어요.</span></div>:
-   <div className="cartList"><div className="line">
-    <div className="flex"><b>{selected.name}</b><button className="icon" aria-label={selected.name+' 삭제'} onClick={()=>replace(null)}><X size={18}/></button></div>
-    {isCurrent(choice,menu)?<div className="opts">{options(choice)}<button className="textBtn" onClick={()=>start(selected)}>옵션 변경</button></div>:<p className="error">판매 정보 변경 · 삭제 후 다시 담아 주세요.</p>}
-   </div></div>}
-   <div className="flex amount"><b>총 <span>{qty}</span>잔</b><strong>{won(choice?.price??0)}</strong></div>
-   <button className="primary wide" onClick={submit} disabled={!ready||busy||!data.open}>{busy?'제출 중…':data.open?'주문 제출하기':'주문 마감'}</button>
-   {!!data.orders.length&&<div className="myHistory"><h3><ReceiptText size={19}/>내 제출 내역</h3>{data.orders.map(o=><MyOrder key={o.id} order={o} open={data.open} cancel={()=>A(o)}/>)}</div>}
- </>
+  if(ready)round.current=data.round
+ },[ready,data.round])
+ useEffect(()=>{
+  if(ordered||!data.open)select(null)
+  if(!data.open||!data.orders.some(o=>o.id===cancel?.id&&!o.confirmed))A(null)
+ },[data,ordered,cancel])
+ const shown=menu.filter(d=>d.on&&(!category||category===d.group)&&normalize(d.name).includes(normalize(query)))
  return <>
-  <div className="hero"><div className="heroTools"><Status open={data.open}/><button className="shareQR" aria-expanded={showQR} onClick={()=>setQR(!showQR)}><QrCode size={16}/>주문 QR</button></div><h1>하나금융연구소 커피 주문</h1><p>{data.open?'원하는 음료를 선택해 주세요.':'주문 접수가 마감되었습니다. 내 주문에서 제출 내역을 확인하세요.'}</p></div>
-  <div className="layout">
-   <section className="catalog">
-    <div className="flex menuHeading"><h2>메뉴 선택</h2><Find value={query} set={F}/></div>
-    <div className="filters">{groups.map((g,i)=><button key={i} aria-pressed={i===category} onClick={()=>C(i)}>{g}</button>)}</div>
-    <div className="grid">{shown.map((d,n)=>{
-     const added=choice?.id===d.id
-     return <button key={d.id} aria-pressed={added} className={'drink'+(added?' chosen':'')} onClick={()=>start(d)}>
-      <div className={'photo p'+d.id}>
-       <div className="badges">{!!d.hot&&<span className="hot">HOT</span>}{!!d.ice&&<span className="ice">ICE</span>}</div>
-       <img src={picture(d)} alt="" loading={n<6?'eager':'lazy'}/>
-      </div>
-      <div className="info"><div><b>{d.name}</b><span>{won(d.price)}</span></div><span className="plus">{added?<Check size={20}/>:<Plus size={20}/>}</span></div>
-     </button>
-    })}</div>
-    {!shown.length&&<div className="noResults"><Search size={28}/>조건에 맞는 음료가 없습니다.<button className="textBtn" onClick={()=>{F('');C(0)}}>전체 메뉴 보기</button></div>}
-   </section>
-   <div className="sideOrder">
-    {showQR&&<section className="qrCard panel">
-     <div className="flex"><h2><QrCode size={20}/>주문 QR</h2><button aria-label="QR 닫기" className="icon" onClick={()=>setQR(false)}><X size={20}/></button></div>
-     <img src={qrImage} width={235} height={235} alt="하나금융연구소 커피 주문 QR 코드"/>
-     <p>휴대폰 카메라로 스캔해 주세요.</p>
-     <a className="outline" href={qrImage} download="하나금융연구소-커피-주문-QR.png"><Download size={17}/>QR 저장</a>
-    </section>}
-    <aside className="cart">{!drawer&&basket}</aside>
-   </div>
+  <div className="hero">
+   <div className="heroTools"><Status open={data.open}/><button className="shareQR" aria-expanded={showQR} onClick={()=>setQR(true)}><QrCode size={16}/>주문 QR</button></div>
+   <h1>하나금융연구소 커피 주문</h1>
+   <p>{!data.open?'주문 접수가 마감되었습니다.':ordered?'주문 내역을 확인해 주세요.':'원하는 음료를 선택해 주세요.'}</p>
   </div>
-  <div className="mobilebar"><button className="wide primary" onClick={()=>W(true)}><ShoppingBag size={20}/>내 주문 {qty}잔<span>{won(choice?.price??0)}</span></button></div>
-  {drawer&&<Modal label="내 주문" close={()=>W(false)}><div className="drawer">{basket}</div></Modal>}
-  {selection&&<Modal label="음료 선택" close={()=>V(null)}>
-    <Details drink={selection} current={choice&&isCurrent(choice,menu)?choice:null} add={add}/>
+  {ordered?<section className="success panel" aria-live="polite">
+   <span className="successIcon"><Check size={30}/></span>
+   <h2>주문이 완료됐어요</h2>
+   <p>이번 주문은 1인 1잔입니다.</p>
+   {data.orders.map(o=><MyOrder key={o.id} order={o} open={data.open} cancel={()=>A(o)}/>)}
+   {data.open&&data.orders.some(o=>!o.confirmed)&&<small>담당자 확인 전까지 취소 후 다시 주문할 수 있어요.</small>}
+  </section>:<section className="catalog">
+   <div className="flex menuHeading"><h2>메뉴 선택 <span className="limit">1인 1잔</span></h2><Find value={query} set={F}/></div>
+   <div className="filters">{groups.map((g,i)=><button key={i} aria-pressed={i===category} onClick={()=>C(i)}>{g}</button>)}</div>
+   <div className="grid">{shown.map((d,n)=>
+    <button key={d.id} className="drink" aria-haspopup="dialog" onClick={()=>data.open?select(d):notify('주문 접수가 마감되었습니다.')}>
+     <div className={'photo p'+d.id}>
+      <div className="badges">{!!d.hot&&<span className="hot">HOT</span>}{!!d.ice&&<span className="ice">ICE</span>}</div>
+      <img src={picture(d)} alt="" loading={n<8?'eager':'lazy'}/>
+     </div>
+     <div className="info"><div><b>{d.name}</b><span>{won(d.price)}</span></div><span className="plus"><Plus size={20}/></span></div>
+    </button>
+   )}</div>
+   {!shown.length&&<div className="noResults"><Search size={28}/>조건에 맞는 음료가 없습니다.<button className="textBtn" onClick={()=>{F('');C(0)}}>전체 메뉴 보기</button></div>}
+  </section>}
+  {showQR&&<Modal label="주문 QR" close={()=>setQR(false)}>
+   <section className="qrCard">
+    <h2><QrCode size={20}/>주문 QR</h2>
+    <img src={qrImage} width={235} height={235} alt="하나금융연구소 커피 주문 QR 코드"/>
+    <p>휴대폰 카메라로 스캔해 주세요.</p>
+    <a className="outline" href={qrImage} download="하나금융연구소-커피-주문-QR.png"><Download size={17}/>QR 저장</a>
+   </section>
   </Modal>}
-  {success&&<Modal label="제출 완료" close={()=>U(null)}><div className="success"><span className="successIcon"><Check size={30}/></span><h2>주문을 제출했어요</h2>
-   <p>단체 주문 담당자에게 전달됩니다.</p><MyOrder order={success} open={false} cancel={()=>{}}/><button className="primary wide" onClick={()=>U(null)}>확인</button></div></Modal>}
+  {selection&&!ordered&&data.open&&<Modal label="음료 주문" close={()=>{if(!busy)select(null)}}>
+   <Details drink={selection} data={data} send={send} busy={busy} ready={ready}/>
+  </Modal>}
   {cancel&&<Modal label="주문 취소" close={()=>A(null)}><h2>주문을 취소할까요?</h2><p>{cancel.name} 님의 음료 {count(cancel.items)}잔이 주문 목록에서 삭제됩니다.</p><button className="primary wide" disabled={busy} onClick={async()=>{if(await send({action:'cancel',id:cancel.id},'주문을 취소했습니다.'))A(null)}}>주문 취소하기</button></Modal>}
  </>
 }
@@ -196,17 +187,21 @@ export default function Coffee({page}:{page:Page}){
   }catch{if(n===version.current)E('주문 정보를 불러오지 못했습니다.');return false}
  },[view,page])
  useEffect(()=>{refresh();const f=()=>{if(!document.hidden)refresh()};const t=setInterval(f,15000);window.addEventListener('focus',f);return()=>{clearInterval(t);window.removeEventListener('focus',f);version.current++}},[refresh])
- const send:Action=async(payload,m)=>{
+ const send:Action=async(payload,m,onError=notify)=>{
   if(busy)return false
   B(true)
   try{
    const res=await request(page,'?page='+page,{...payload,round:data.round})
    const r=await res.json() as {error:string}
-   if(!res.ok){notify(r.error);await refresh();return false}
+   if(!res.ok){onError(r.error);await refresh();return false}
+   if(page==='order'&&payload.action==='place'){
+    const order:Order={id:payload.id as string,name:payload.name as string,items:payload.items as Choice[],mine:true,created:Date.now(),confirmed:false}
+    setData(prev=>prev.round===data.round&&!prev.orders.length?{...prev,orders:[order]}:prev)
+   }
    if(m)notify(m)
    await refresh()
    return true
-  }catch{notify('처리 결과를 확인할 수 없습니다. 제출 내역을 확인해 주세요.');return false}
+  }catch{onError('처리 결과를 확인할 수 없습니다. 주문 내역을 확인해 주세요.');await refresh();return false}
   finally{B(false)}
  }
  async function logout(){

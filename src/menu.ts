@@ -76,3 +76,5 @@ export const isCurrent=(i:Choice,menu:Drink[])=>{
  const d=menu.find(d=>d.id===i.id)
  return !!(d?.on&&d.price&&(i.temp==='HOT'?d.hot:i.temp==='ICE'&&d.ice)&&(d.original?i.size==='O':(i.size==='S'||(i.size==='G'&&d.large)))&&typeof i.decaf==='boolean'&&(!i.decaf||d.decaf)&&i.qty===1&&getPrice(d,i.size,i.decaf)===i.price)
 }
+// Keep readable spacing for the receipt. The server ignores spaces when matching names.
+export const cleanName=(value:string)=>value.normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}/gu,'').trim().replace(/\s+/g,' ')
